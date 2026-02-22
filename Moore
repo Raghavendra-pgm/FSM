@@ -1,0 +1,127 @@
+`timescale 1ns/1ps
+
+// ======================================================
+// Moore FSM : Sequence Detector 1011 (Overlapping)
+// ======================================================
+
+module moore_1011 (
+    input clk,
+    input rst,
+    input in,
+    output reg det
+);
+
+    // State encoding
+    parameter S0 = 3'b000,  // Idle
+              S1 = 3'b001,  // Detected 1
+              S2 = 3'b010,  // Detected 10
+              S3 = 3'b011,  // Detected 101
+              S4 = 3'b100;  // Detected 1011 (Output state)
+
+    reg [2:0] state, next_state;
+
+    // State register
+    always @(posedge clk or posedge rst) begin
+        if (rst)
+            state <= S0;
+        else
+            state <= next_state;
+    end
+
+    // Next state logic
+    always @(*) begin
+        case (state)
+
+            S0: begin
+                if (in)
+                    next_state = S1;
+                else
+                    next_state = S0;
+            end
+
+            S1: begin
+                if (in)
+                    next_state = S1;
+                else
+                    next_state = S2;
+            end
+
+            S2: begin
+                if (in)
+                    next_state = S3;
+                else
+                    next_state = S0;
+            end
+
+            S3: begin
+                if (in)
+                    next_state = S4;
+                else
+                    next_state = S2;
+            end
+
+            S4: begin
+                if (in)
+                    next_state = S1;  // overlapping support
+                else
+                    next_state = S2;
+            end
+
+            default: next_state = S0;
+
+        endcase
+    end
+
+    // Moore output logic (depends only on state)
+    always @(*) begin
+        if (state == S4)
+            det = 1;
+        else
+            det = 0;
+    end
+
+endmodule
+
+
+// ======================================================
+// TESTBENCH
+// ======================================================
+
+module tb_moore_1011;
+
+    reg clk;
+    reg rst;
+    reg in;
+    wire det;
+
+    moore_1011 uut (
+        .clk(clk),
+        .rst(rst),
+        .in(in),
+        .det(det)
+    );
+
+    // Clock generation (10ns period)
+    initial clk = 0;
+    always #5 clk = ~clk;
+
+    initial begin
+        $monitor("Time=%0t  State=%b  In=%b  Det=%b",
+                 $time, uut.state, in, det);
+
+        rst = 1;
+        in  = 0;
+
+        #12 rst = 0;
+
+        // Apply sequence: 1 0 1 1
+        #8  in = 1;
+        #10 in = 0;
+        #10 in = 1;
+        #10 in = 1;
+
+        #30 $finish;   // extra time to see Moore output
+
+    end
+
+endmodule
