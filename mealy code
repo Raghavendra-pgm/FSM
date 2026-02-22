@@ -1,0 +1,111 @@
+`timescale 1ns/1ps
+
+// ======================================================
+// Mealy FSM : Sequence Detector 1011 (Overlapping)
+// ======================================================
+
+module mealy_1011 (
+    input clk,
+    input rst,
+    input in,
+    output reg det
+);
+
+    // State encoding
+    parameter S0 = 2'b00,  // Idle
+              S1 = 2'b01,  // Detected 1
+              S2 = 2'b10,  // Detected 10
+              S3 = 2'b11;  // Detected 101
+
+    reg [1:0] state, next_state;
+
+    // State register
+    always @(posedge clk or posedge rst) begin
+        if (rst)
+            state <= S0;
+        else
+            state <= next_state;
+    end
+
+    // Next state + Mealy output logic
+    always @(*) begin
+        next_state = state;
+        det = 0;
+
+        case (state)
+
+            S0: begin
+                if (in)
+                    next_state = S1;
+            end
+
+            S1: begin
+                if (in)
+                    next_state = S1;
+                else
+                    next_state = S2;
+            end
+
+            S2: begin
+                if (in)
+                    next_state = S3;
+                else
+                    next_state = S0;
+            end
+
+            S3: begin
+                if (in) begin
+                    next_state = S1;
+                    det = 1;        // Output asserted immediately (Mealy)
+                end
+                else
+                    next_state = S2;
+            end
+
+        endcase
+    end
+
+endmodule
+
+
+// ======================================================
+// TESTBENCH
+// ======================================================
+
+module tb_mealy_1011;
+
+    reg clk;
+    reg rst;
+    reg in;
+    wire det;
+
+    mealy_1011 uut (
+        .clk(clk),
+        .rst(rst),
+        .in(in),
+        .det(det)
+    );
+
+    // Clock generation (10ns period)
+    initial clk = 0;
+    always #5 clk = ~clk;
+
+    initial begin
+        $monitor("Time=%0t  State=%b  In=%b  Det=%b",
+                 $time, uut.state, in, det);
+
+        rst = 1;
+        in  = 0;
+
+        #12 rst = 0;   // Release reset safely away from clock edge
+
+        // Apply sequence: 1 0 1 1
+        #8  in = 1;
+        #10 in = 0;
+        #10 in = 1;
+        #10 in = 1;
+
+        #20 $finish;
+    end
+
+endmodule
